@@ -1,0 +1,412 @@
+1. package.json (Root Folder)
+json
+
+Copy code
+{
+  "name": "AquaLabel",
+  "version": "1.0.0",
+  "main": "node_modules/expo/AppEntry.js",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web"
+  },
+  "dependencies": {
+    "expo": "~49.0.0",
+    "react": "18.2.0",
+    "react-native": "0.72.0",
+    "@react-navigation/native": "^6.1.9",
+    "@react-navigation/stack": "^6.3.20",
+    "firebase": "^9.0.0",
+    "react-native-draggable": "^3.3.0",
+    "react-native-canvas": "^0.1.39",
+    "formik": "^2.4.0",
+    "axios": "^1.6.0",
+    "stripe": "^12.0.0",
+    "sendgrid": "^7.7.0"
+  }
+}
+2. app.json (Root Folder)
+json
+
+Copy code
+{
+  "expo": {
+    "name": "AquaLabel",
+    "slug": "aqualabel",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}
+3. App.js (Root Folder)
+javascript
+
+Copy code
+import React from 'react';
+import { NavigationContainer } from '@react-navigation/native';
+import { createStackNavigator } from '@react-navigation/stack';
+import HomeScreen from './screens/HomeScreen';
+import BrowseDesigns from './components/BrowseDesigns';
+import CustomizeLabel from './components/CustomizeLabel';
+import PreviewScreen from './screens/PreviewScreen';
+import OrderForm from './components/OrderForm';
+import ConfirmationScreen from './screens/ConfirmationScreen';
+import AdminPanel from './components/AdminPanel';
+
+const Stack = createStackNavigator();
+
+export default function App() {
+  return (
+    <NavigationContainer>
+      <Stack.Navigator initialRouteName="Home">
+        <Stack.Screen name="Home" component={HomeScreen} />
+        <Stack.Screen name="Browse" component={BrowseDesigns} />
+        <Stack.Screen name="Customize" component={CustomizeLabel} />
+        <Stack.Screen name="Preview" component={PreviewScreen} />
+        <Stack.Screen name="Order" component={OrderForm} />
+        <Stack.Screen name="Confirmation" component={ConfirmationScreen} />
+        <Stack.Screen name="Admin" component={AdminPanel} />
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
+}
+4. firebase/config.js (Inside firebase/ Folder)
+javascript
+
+Copy code
+import { initializeApp } from 'firebase/app';
+import { getFirestore } from 'firebase/firestore';
+import { getAuth } from 'firebase/auth';
+import { getStorage } from 'firebase/storage';
+
+const firebaseConfig = {
+  // Replace with your Firebase project config from console.firebase.google.com
+  apiKey: "your-api-key-here",
+  authDomain: "your-project.firebaseapp.com",
+  projectId: "your-project-id",
+  storageBucket: "your-project.appspot.com",
+  messagingSenderId: "123456789",
+  appId: "your-app-id"
+};
+
+const app = initializeApp(firebaseConfig);
+export const db = getFirestore(app);
+export const auth = getAuth(app);
+export const storage = getStorage(app);
+5. components/BrowseDesigns.js (Inside components/ Folder)
+javascript
+
+Copy code
+import React, { useEffect, useState } from 'react';
+import { View, FlatList, Image, TouchableOpacity, Text, StyleSheet } from 'react-native';
+import { collection, getDocs } from 'firebase/firestore';
+import { db } from '../firebase/config';
+
+export default function BrowseDesigns({ navigation }) {
+  const [designs, setDesigns] = useState([]);
+
+  useEffect(() => {
+    const fetchDesigns = async () => {
+      const querySnapshot = await getDocs(collection(db, 'designs'));
+      setDesigns(querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+    };
+    fetchDesigns();
+  }, []);
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>Browse Designs</Text>
+      <FlatList
+        data={designs}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => (
+          <TouchableOpacity style={styles.item} onPress={() => navigation.navigate('Customize', { design: item })}>
+            <Image source={{ uri: item.imageUrl }} style={styles.image} />
+            <Text>{item.name}</Text>
+          </TouchableOpacity>
+        )}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, padding: 20 },
+  title: { fontSize: 24, marginBottom: 20 },
+  item: { marginBottom: 10, alignItems: 'center' },
+  image: { width: 100, height: 100 },
+});
+6. components/CustomizeLabel.js (Inside components/ Folder)
+javascript
+
+Copy code
+import React, { useState } from 'react';
+import { View, TextInput, Button, StyleSheet } from 'react-native';
+import Draggable from 'react-native-draggable';
+import Canvas from 'react-native-canvas';
+
+export default function CustomizeLabel({ route, navigation }) {
+  const { design } = route.params;
+  const [elements, setElements] = useState([]);
+  const [text, setText] = useState('');
+
+  const addText = () => {
+    setElements([...elements, { type: 'text', value: text, x: 50, y: 50 }]);
+    setText('');
+  };
+
+  const handleCanvas = (canvas) => {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const img = new Image();
+    img.onload = () => {
+      ctx.drawImage(img, 0, 0, 200, 300);
+      elements.forEach(el => {
+        if (el.type === 'text') {
+          ctx.fillStyle = 'black';
+          ctx.font = '20px Arial';
+          ctx.fillText(el.value, el.x, el.y);
+        }
+      });
+    };
+    img.src = design.imageUrl; // Assume this is a base64 or URL
+  };
+
+  return (
+    <View style={styles.container}>
+      <TextInput style={styles.input} placeholder="Enter text" value={text} onChangeText={setText} />
+      <Button title="Add Text" onPress={addText} />
+      <Canvas ref={handleCanvas} style={styles.canvas} />
+      {elements.map((el, index) => (
+        <Draggable key={index} x={el.x} y={el.y} onDragRelease={(e) => {
+          const newEls = [...elements];
+          newEls[index].x = e.nativeEvent.pageX;
+          newEls[index].y = e.nativeEvent.pageY;
+          setElements(newEls);
+        }}>
+          <Text>{el.value}</Text>
+        </Draggable>
+      ))}
+      <Button title="Preview" onPress={() => navigation.navigate('Preview', { design, elements })} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, padding: 20 },
+  input: { borderWidth: 1, marginBottom: 10, padding: 10 },
+  canvas: { width: 200, height: 300, borderWidth: 1, marginVertical: 20 },
+});
+7. screens/PreviewScreen.js (Inside screens/ Folder)
+javascript
+
+Copy code
+import React from 'react';
+import { View, Button, StyleSheet } from 'react-native';
+import Canvas from 'react-native-canvas';
+
+export default function PreviewScreen({ route, navigation }) {
+  const { design, elements } = route.params;
+
+  const handleCanvas = (canvas) => {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const img = new Image();
+    img.onload = () => {
+      ctx.drawImage(img, 0, 0, 200, 300);
+      elements.forEach(el => {
+        if (el.type === 'text') {
+          ctx.fillStyle = 'black';
+          ctx.font = '20px Arial';
+          ctx.fillText(el.value, el.x, el.y);
+        }
+      });
+    };
+    img.src = design.imageUrl;
+  };
+
+  return (
+    <View style={styles.container}>
+      <Canvas ref={handleCanvas} style={styles.canvas} />
+      <Button title="Order Now" onPress={() => navigation.navigate('Order', { design, elements })} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  canvas: { width: 200, height: 300, borderWidth: 1 },
+});
+8. components/OrderForm.js (Inside components/ Folder)
+javascript
+
+Copy code
+import React from 'react';
+import { View, TextInput, Button, StyleSheet, Alert } from 'react-native';
+import { Formik } from 'formik';
+import axios from 'axios';
+
+export default function OrderForm({ route, navigation }) {
+  const { design, elements } = route.params;
+
+  const submitOrder = async (values) => {
+    try {
+      await axios.post('https://your-backend-url.com/api/orders', { // Replace with your backend URL
+        ...values,
+        designId: design.id,
+        customizations: elements,
+      });
+      Alert.alert('Success', 'Order submitted!');
+      navigation.navigate('Confirmation');
+    } catch (error) {
+      Alert.alert('Error', 'Failed to submit order.');
+    }
+  };
+
+  return (
+    <Formik
+      initialValues={{ name: '', address: '', email: '', contact: '', quantity: '1', instructions: '' }}
+      onSubmit={submitOrder}
+    >
+      {({ handleChange, handleSubmit, values }) => (
+        <View style={styles.container}>
+          <TextInput style={styles.input} placeholder="Name" onChangeText={handleChange('name')} value={values.name} />
+          <TextInput style={styles.input} placeholder="Address" onChangeText={handleChange('address')} value={values.address} />
+          <TextInput style={styles.input} placeholder="Email" onChangeText={handleChange('email')} value={values.email} keyboardType="email-address" />
+          <TextInput style={styles.input} placeholder="Contact Number" onChangeText={handleChange('contact')} value={values.contact} keyboardType="phone-pad" />
+          <TextInput style={styles.input} placeholder="Quantity" onChangeText={handleChange('quantity')} value={values.quantity} keyboardType="numeric" />
+          <TextInput style={styles.input} placeholder="Instructions" onChangeText={handleChange('instructions')} value={values.instructions} multiline />
+          <Button title="Submit Order" onPress={handleSubmit} />
+        </View>
+      )}
+    </Formik>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, padding: 20 },
+  input: { borderWidth: 1, marginBottom: 10, padding: 10 },
+});
+9. screens/ConfirmationScreen.js (Inside screens/ Folder)
+javascript
+
+Copy code
+import React from 'react';
+import { View, Text, Button, StyleSheet } from 'react-native';
+
+export default function ConfirmationScreen({ navigation }) {
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>Order Confirmed!</Text>
+      <Text>Check your email for details.</Text>
+      <Button title="Back to Home" onPress={() => navigation.navigate('Home')} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  title: { fontSize: 24, marginBottom: 20 },
+});
+10. components/AdminPanel.js (Inside components/ Folder)
+javascript
+
+Copy code
+import React, { useEffect, useState } from 'react';
+import { View, FlatList, Text, Button, StyleSheet } from 'react-native';
+import { collection, getDocs, updateDoc, doc } from 'firebase/firestore';
+import { db } from '../firebase/config';
+
+export default function AdminPanel() {
+  const [orders, setOrders] = useState([]);
+
+  useEffect(() => {
+    const fetchOrders = async () => {
+      const querySnapshot = await getDocs(collection(db, 'orders'));
+      setOrders(querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+    };
+    fetchOrders();
+  }, []);
+
+  const updateStatus = async (id, status) => {
+    await updateDoc(doc(db, 'orders', id), { status });
+    setOrders(orders.map(order => order.id === id ? { ...order, status } : order));
+  };
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>Admin Panel</Text>
+      <FlatList
+        data={orders}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => (
+          <View style={styles.item}>
+            <Text>{item.name} - Status: {item.status}</Text>
+            <Button title="Mark Processed" onPress={() => updateStatus(item.id, 'processed')} />
+          </View>
+        )}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, padding: 20 },
+  title: { fontSize: 24, marginBottom: 20 },
+  item: { marginBottom: 10 },
+});
+11. api/backend.js (Inside api/ Folder)
+javascript
+
+Copy code
+import axios from 'axios';
+
+const API_BASE = 'https://your-backend-url.com'; // Replace with deployed backend URL
+
+export const createOrder = async (orderData) => {
+  return await axios.post(`${API_BASE}/api/orders`, orderData);
+};
+12. screens/HomeScreen.js (Inside screens/ Folder)
+javascript
+
+Copy code
+import React from 'react';
+import { View, Text, Button, StyleSheet } from 'react-native';
+
+export default function HomeScreen({ navigation }) {
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>Welcome to AquaLabel</Text>
+      <Button title="Browse Designs" onPress={() => navigation.navigate('Browse')} />
+      <Button title="Admin Panel" onPress={() => navigation.navigate('Admin')} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  title: { fontSize: 24, marginBottom: 20 },
+});
